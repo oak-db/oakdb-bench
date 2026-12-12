@@ -63,7 +63,7 @@ QUERIES = {
 }
 
 STEPS = [
-    ingest("ingest", SCHEMA, sensors, 1_000_000),
+    ingest("ingest", SCHEMA, sensors, 100_000),
     # Statistics for the planner, which autovacuum would gather soon after the ingest anyway.
     statement("analyze", "ANALYZE sensors", measured=False),
     *queries(QUERIES),

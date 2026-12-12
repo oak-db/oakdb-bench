@@ -63,6 +63,6 @@ QUERIES = {
 }
 
 STEPS = [
-    ingest("ingest", SCHEMA, sensors, 1_000_000),
+    ingest("ingest", SCHEMA, sensors, 100_000),
     *queries(QUERIES),
 ]

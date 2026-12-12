@@ -94,6 +94,6 @@ QUERIES = {
 }
 
 STEPS = [
-    ingest("ingest", SCHEMA, sensors, 100_000_000, measured=False),
+    ingest("ingest", SCHEMA, sensors, 10_000_000),
     *queries(QUERIES),
 ]

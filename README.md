@@ -36,8 +36,8 @@ It runs OakDB, PostgreSQL and DuckDB. Each workload ingests as many rows as it n
 
 There's only one dataset so far, `sensors`: 10,000 IoT devices reporting over one week, keyed by `(device, ts)`. Two workloads run on it:
 
-- `basic`, on 1M rows: ingest, then lookups and simple aggregates.
-- `analytics`, on 100M rows: heavy expressions and statistics over the whole table, such as the heat index (how hot it feels to a human, by the standard formula), the dew point (the temperature at which dew would form), anomaly filters (readings that look wrong, by several rules at once), correlations and quantiles.
+- `basic`, on 100k rows: ingest, then lookups and simple aggregates.
+- `analytics`, on 10M rows: ingest, then heavy expressions and statistics over the whole table, such as the heat index (how hot it feels to a human, by the standard formula), the dew point (the temperature at which dew would form), anomaly filters (readings that look wrong, by several rules at once), correlations and quantiles.
 
 Each workload runs 3 times, each on a fresh instance. The plots show each workload's queries together, its ingest time and storage, and a headline comparing each database's newest version. Ingest is timed until the data is durable, including the client's part: reading the CSV for `COPY`, or OakDB's Python client converting the rows for its `insert`. It uses every core: DuckDB's `COPY` does so on its own, PostgreSQL runs a `COPY` per core on its own slice of the CSV, and OakDB gets an `insert` per core at once. It also records the amount of bytes stored after it. Any other statement, such as `ANALYZE`, is timed until it's done.
 

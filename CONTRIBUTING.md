@@ -8,7 +8,7 @@ Run a change against the databases and workloads it touches, and check its numbe
 ./bench
 ```
 
-A run only measures what has no results yet, so delete the results files of what you changed first. A workload with 100M rows can take hours: while working on something else, take it out of `WORKLOADS` in `bench.py` for that run.
+A run only measures what has no results yet, so delete the results files of what you changed first. A workload with 10M rows takes a while: while working on something else, take it out of `WORKLOADS` in `bench.py` for that run.
 
 Results and plots from a full run on the reference machine go in a pull request of their own, apart from any code change.
 
