@@ -14,9 +14,6 @@ CLIENTS = os.cpu_count()  # COPY sessions at once, each on its own slice of the 
 
 # Each version measured, with its major release's date. Add new ones as they come out.
 VERSIONS = {
-    "15.20": "2022-10-13",
-    "16.16": "2023-09-14",
-    "17.12": "2024-09-26",
     "18.7": "2025-09-25",
     "19.0": "2026-11-16",
 }

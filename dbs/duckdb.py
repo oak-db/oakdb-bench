@@ -14,8 +14,6 @@ NAME = "duckdb"
 
 # Each version measured, with its minor release's date. Add new ones as they come out.
 VERSIONS = {
-    "1.2.2": "2025-02-05",
-    "1.3.2": "2025-05-21",
     "1.4.5": "2025-09-16",
     "1.5.6": "2026-03-09",
     "2.0.1": "2026-10-21",
