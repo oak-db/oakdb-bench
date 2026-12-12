@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Runs bench.py in the repo's own virtualenv, creating it on first use.
+set -euo pipefail
+cd "$(dirname "$0")"
+if [ ! -x .venv/bin/python ] || [ requirements.txt -nt .venv/.installed ]; then
+    python3 -m venv .venv
+    .venv/bin/pip install -q -r requirements.txt
+    touch .venv/.installed
+fi
+exec .venv/bin/python bench.py "$@"
