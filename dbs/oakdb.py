@@ -1,6 +1,7 @@
 """OakDB, from its release image, with a SeaweedFS next to it as its S3. It's driven over gRPC."""
 
 import importlib
+import os
 import re
 import subprocess
 import sys
@@ -8,6 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from lib import docker
@@ -24,6 +26,7 @@ SEAWEEDFS = "chrislusf/seaweedfs:4.47"
 BUCKET = "bench"
 BATCH_ROWS = 50_000  # rows per DirectInsert, keeping it under gRPC's 4 MB message limit
 FLUSH_ROWS = 2_000_000  # rows between flushes during an ingest, as the memtable must fit in memory
+CLIENTS = os.cpu_count()  # batches sent at once: the engine inserts each on its own thread
 
 # How DirectInsert sends each column type: its ColumnType, and the Column field and message for its values.
 TYPES = {
@@ -69,13 +72,14 @@ class Session:
                 raise
 
     def ingest(self, schema: str, dataset, csv, npz) -> None:
-        """Creates the table with schema, then sends the data in batches with DirectInsert,
-        flushing every FLUSH_ROWS rows and at the end, so all of it is in S3."""
+        """Creates the table with schema, then sends the data with DirectInsert, CLIENTS batches at
+        a time, flushing every FLUSH_ROWS rows and at the end, so all of it is in S3."""
         self.execute(schema)
         columns = dataset.columns(npz)
         types = self.api.Schema(columns=[self.column_type(name, kind) for name, kind in dataset.COLUMNS])
         rows = len(columns["ts"])
-        for start in range(0, rows, BATCH_ROWS):
+
+        def send(start: int) -> None:
             end = min(start + BATCH_ROWS, rows)
             batch = self.api.Batch(columns=[self.column(kind, columns[name][start:end])
                                             for name, kind in dataset.COLUMNS])
@@ -83,7 +87,11 @@ class Session:
                 table=dataset.TABLE, rows=self.api.RowSet(schema=types, batch=batch)))
             if response.HasField("error"):
                 raise RuntimeError(response.error.message)
-            if end % FLUSH_ROWS == 0 or end == rows:
+
+        with ThreadPoolExecutor(CLIENTS) as clients:
+            for flush_start in range(0, rows, FLUSH_ROWS):
+                # The stretch's batches all at once, then a flush once they're all in.
+                list(clients.map(send, range(flush_start, min(flush_start + FLUSH_ROWS, rows), BATCH_ROWS)))
                 self.execute(f"FLUSH {dataset.TABLE};")
 
     def column_type(self, name: str, kind: str):

@@ -39,7 +39,7 @@ There's only one dataset so far, `sensors`: 10,000 IoT devices reporting over on
 - `basic`, on 1M rows: ingest, then lookups and simple aggregates.
 - `analytics`, on 100M rows: heavy expressions and statistics over the whole table, such as the heat index (how hot it feels to a human, by the standard formula), the dew point (the temperature at which dew would form), anomaly filters (readings that look wrong, by several rules at once), correlations and quantiles.
 
-Each workload runs 3 times, each on a fresh instance. The plots show each workload's queries together, its ingest time and storage, and a headline comparing each database's newest version. Ingest is timed until the data is durable, including the client's part: reading the CSV for `COPY`, or building the batches for OakDB's `DirectInsert`. It also records the amount of bytes stored after it. Any other statement, such as `ANALYZE`, is timed until it's done.
+Each workload runs 3 times, each on a fresh instance. The plots show each workload's queries together, its ingest time and storage, and a headline comparing each database's newest version. Ingest is timed until the data is durable, including the client's part: reading the CSV for `COPY`, or building the batches for OakDB's `DirectInsert`. It uses every core: DuckDB's `COPY` does so on its own, PostgreSQL runs a `COPY` per core on its own slice of the CSV, and OakDB gets a batch per core at once. It also records the amount of bytes stored after it. Any other statement, such as `ANALYZE`, is timed until it's done.
 
 Each database is set up the way its users would set it up. Nothing is tuned to win a workload at the cost of everything else, such as turning off durability for faster ingest.
 

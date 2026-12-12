@@ -1,6 +1,8 @@
 """PostgreSQL, from its official image, set up for the machine it runs on."""
 
+import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 
@@ -8,6 +10,7 @@ from lib import docker
 from lib.machine import describe
 
 NAME = "postgres"
+CLIENTS = os.cpu_count()  # COPY sessions at once, each on its own slice of the CSV, as for a big load
 
 # Each version measured, with its major release's date. Add new ones as they come out.
 VERSIONS = {
@@ -40,19 +43,41 @@ class Session:
             NAME, image, *args, publish=5432, env={"POSTGRES_PASSWORD": "bench"},
             # Parallel queries share memory through /dev/shm, which Docker keeps at 64 MB.
             options=("--shm-size", f"{max(1, ram // 8)}g"))
-        docker.wait(self.connect, "PostgreSQL")
+        def ready() -> None:
+            self.connection = self.connect()
 
-    def connect(self) -> None:
-        self.connection = psycopg.connect(host="127.0.0.1", port=docker.port(self.container, 5432),
-                                          user="postgres", password="bench", autocommit=True)
+        docker.wait(ready, "PostgreSQL")
+
+    def connect(self):
+        return psycopg.connect(host="127.0.0.1", port=docker.port(self.container, 5432),
+                               user="postgres", password="bench", autocommit=True)
 
     def ingest(self, schema: str, dataset, csv, npz) -> None:
-        """Creates the table with schema, then copies the CSV into it, a megabyte at a time."""
+        """Creates the table with schema, then copies the CSV into it with CLIENTS sessions at once,
+        each on its own slice of the file."""
         self.connection.execute(schema)
-        with self.connection.cursor() as cursor, open(csv, "rb") as f, cursor.copy(
-                f"COPY {dataset.TABLE} FROM STDIN (FORMAT csv, HEADER)") as copy:
-            while data := f.read(1 << 20):
-                copy.write(data)
+
+        # Cut the file into CLIENTS slices of whole lines, after the header.
+        size = os.path.getsize(csv)
+        with open(csv, "rb") as f:
+            cuts = [len(f.readline())]
+            for i in range(1, CLIENTS):
+                f.seek(cuts[0] + (size - cuts[0]) * i // CLIENTS)
+                f.readline()  # to the start of the next line
+                cuts.append(max(f.tell(), cuts[-1]))
+        cuts.append(size)
+
+        def copy(start: int, end: int) -> None:
+            with self.connect() as connection, connection.cursor() as cursor, open(csv, "rb") as f, \
+                    cursor.copy(f"COPY {dataset.TABLE} FROM STDIN (FORMAT csv)") as copy:
+                f.seek(start)
+                while start < end:  # a megabyte at a time
+                    data = f.read(min(1 << 20, end - start))
+                    copy.write(data)
+                    start += len(data)
+
+        with ThreadPoolExecutor(CLIENTS) as clients:
+            list(clients.map(copy, cuts[:-1], cuts[1:]))
 
     def execute(self, sql: str) -> None:
         self.connection.execute(sql)
