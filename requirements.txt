@@ -1,6 +1,4 @@
-grpcio
-grpcio-tools
-protobuf
+oakdb-client
 psycopg[binary]
 numpy
 matplotlib
