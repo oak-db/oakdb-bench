@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 import oakdb
 
 from lib import docker
+from lib.machine import describe
 
 NAME = "oakdb"
 
@@ -19,6 +20,7 @@ NAME = "oakdb"
 VERSIONS = {
     # 0.1.0 is left out, as it can't key a table by two columns.
     "0.1.1": "2026-12-11",
+    "0.1.2": "2026-12-19",
 }
 
 SEAWEEDFS = "chrislusf/seaweedfs:4.47"
@@ -39,10 +41,13 @@ class Session:
         self.s3 = f"http://127.0.0.1:{docker.port(self.seaweedfs, 8333)}/{BUCKET}"
         docker.wait(self.create_bucket, "SeaweedFS")
 
+        # As much cache as PostgreSQL gets. 0.1.1 had none.
+        cache = () if version == "0.1.1" else ("--cache-size", f"{max(1, describe()['ram_gb'] // 4)}GB")
+
         # Then the engine, reaching SeaweedFS by its container's name.
         self.engine = docker.run(
             NAME, image, "--s3-endpoint", f"http://{self.seaweedfs}:8333", "--s3-bucket", BUCKET,
-            publish=7878,
+            *cache, publish=7878,
             # SeaweedFS doesn't check credentials, but the engine needs some.
             env={"AWS_ACCESS_KEY_ID": "any", "AWS_SECRET_ACCESS_KEY": "any", "AWS_REGION": "us-east-1"})
         self.client = oakdb.connect(f"127.0.0.1:{docker.port(self.engine, 7878)}")
