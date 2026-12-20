@@ -21,6 +21,7 @@ VERSIONS = {
     # 0.1.0 is left out, as it can't key a table by two columns.
     "0.1.1": "2026-12-11",
     "0.1.2": "2026-12-19",
+    "0.1.3": "2026-12-20",
 }
 
 SEAWEEDFS = "chrislusf/seaweedfs:4.47"
@@ -45,8 +46,11 @@ class Session:
         cache = () if version == "0.1.1" else ("--cache-size", f"{max(1, describe()['ram_gb'] // 4)}GB")
 
         # Then the engine, reaching SeaweedFS by its container's name.
+        # 0.1.3 named the bucket with --storage, and wrote DELTA as CODEC(DELTA).
+        self.old = version in ("0.1.1", "0.1.2")
+        storage = ("--s3-bucket", BUCKET) if self.old else ("--storage", f"s3://{BUCKET}")
         self.engine = docker.run(
-            NAME, image, "--s3-endpoint", f"http://{self.seaweedfs}:8333", "--s3-bucket", BUCKET,
+            NAME, image, "--s3-endpoint", f"http://{self.seaweedfs}:8333", *storage,
             *cache, publish=7878,
             # SeaweedFS doesn't check credentials, but the engine needs some.
             env={"AWS_ACCESS_KEY_ID": "any", "AWS_SECRET_ACCESS_KEY": "any", "AWS_REGION": "us-east-1"})
@@ -62,8 +66,9 @@ class Session:
 
     def ingest(self, schema: str, dataset, csv, npz) -> None:
         """Creates the table with schema, then inserts the data, flushing every FLUSH_ROWS rows and
-        at the end, so all of it is in S3. Each stretch is split among CLIENTS inserts at once."""
-        self.execute(schema)
+        at the end, so all of it is in S3. Each stretch is split among CLIENTS inserts at once.
+        From 0.1.3 the table isn't compressed, as nothing in schema asks for it."""
+        self.execute(schema if self.old else schema.replace(" DELTA", " CODEC(DELTA)"))
         columns = dataset.columns(npz)
         rows = len(columns["ts"])
 
