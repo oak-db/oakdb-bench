@@ -1,10 +1,10 @@
 """DuckDB, embedded in a worker process (worker_duckdb.py) that runs the version measured.
 
 Each version lives in its own virtualenv, as one process can only load one. Queries are timed
-here, around the worker's answer, so like the other databases they include talking to it.
+here, until the worker has sent every row, as the other databases' servers do.
 """
 
-import json
+import pickle
 import subprocess
 import sys
 import time
@@ -30,7 +30,7 @@ class Session:
             path.unlink(missing_ok=True)
         FILE.parent.mkdir(parents=True, exist_ok=True)
         self.worker = subprocess.Popen([str(virtualenv(version)), "-m", "dbs.worker_duckdb", str(FILE)],
-                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:
             loaded = self.call("version")
             if loaded.lstrip("v") != version:
@@ -41,10 +41,13 @@ class Session:
             raise
 
     def call(self, command: str, sql: str = ""):
-        """Sends the worker a command, as a line of JSON, and returns its answer, read the same way."""
-        self.worker.stdin.write(json.dumps({"command": command, "sql": sql}) + "\n")
+        """Sends the worker a command, pickled, and returns its answer, read the same way."""
+        pickle.dump({"command": command, "sql": sql}, self.worker.stdin)
         self.worker.stdin.flush()
-        answer = json.loads(self.worker.stdout.readline() or '{"error": "the worker exited"}')
+        try:
+            answer = pickle.load(self.worker.stdout)
+        except EOFError:
+            raise RuntimeError("the worker exited") from None
         if "error" in answer:
             raise RuntimeError(answer["error"])
         return answer["result"]
@@ -60,10 +63,10 @@ class Session:
         self.call("execute", sql)
 
     def query(self, sql: str) -> tuple[float, int]:
-        """The seconds until the worker has fetched sql's last row and said so, and how many rows it had."""
+        """The seconds until sql's last row arrives from the worker, and how many rows it had."""
         started = time.perf_counter()
         rows = self.call("query", sql)
-        return time.perf_counter() - started, rows
+        return time.perf_counter() - started, len(rows)
 
     def size(self, dataset) -> int:
         """The database file's bytes, with any WAL not yet moved into it."""
